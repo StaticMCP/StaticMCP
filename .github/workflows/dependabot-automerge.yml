@@ -1,0 +1,51 @@
+name: Dependabot auto-merge
+
+on:
+  pull_request:
+    branches: [ main ]
+    types: [ opened, synchronize, reopened ]
+
+permissions: {}
+
+jobs:
+  automerge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    if: github.repository == 'StaticMCP/StaticMCP' && github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' && github.event.pull_request.base.ref == 'main'
+
+    steps:
+    - name: Fetch Dependabot metadata
+      id: metadata
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      with:
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Check main branch rules
+      id: guard
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        has_checks=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/main" --jq 'any(.[]; .type == "required_status_checks" and ((.parameters.required_status_checks // []) | length > 0))')
+        if [ "$has_checks" != "true" ]; then
+          echo "::warning::main requires no status checks, so auto-merge would merge before CI. Skipping."
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+    - name: Enable auto-merge
+      if: steps.guard.outputs.enabled == 'true' && (steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor')
+      env:
+        PR_URL: ${{ github.event.pull_request.html_url }}
+        UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        echo "Update type: $UPDATE_TYPE"
+        already=$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')
+        if [ "$already" = "true" ]; then
+          echo "Auto-merge is already enabled, nothing to do."
+          exit 0
+        fi
+        gh pr merge --auto --squash "$PR_URL"
