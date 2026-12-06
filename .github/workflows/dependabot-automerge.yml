@@ -36,7 +36,7 @@ jobs:
         echo "enabled=true" >> "$GITHUB_OUTPUT"
 
     - name: Enable auto-merge
-      if: steps.guard.outputs.enabled == 'true' && (steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor')
+      if: steps.guard.outputs.enabled == 'true'
       env:
         PR_URL: ${{ github.event.pull_request.html_url }}
         UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
